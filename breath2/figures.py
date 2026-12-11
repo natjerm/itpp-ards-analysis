@@ -5,7 +5,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
-import seaborn as sns
 
 from matplotlib.patches import FancyBboxPatch
 # -----------------------------
@@ -66,7 +65,7 @@ NAMES = {
     "CXCL9_MIG": "CXCL9", "CXCL10_IP10": "CXCL10", "PDGF_BB": "PDGF-BB", "MMP2": "MMP-2",
     "MMP9": "MMP-9", "TIMP2": "TIMP-2", "TGFB1": "TGF-β1", "IL1B": "IL-1β", "TNFA": "TNF-α",
     "IFNG": "IFN-γ", "IL17A": "IL-17A", "IL2": "IL-2", "IL4": "IL-4", "IL10": "IL-10",
-    "time_in_study_days": "ICU days during the study", "ventilation_hours_total": "Ventilation",
+    "time_in_study_days": "Time to death", "ventilation_hours_total": "Ventilation",
     "catecholamines_hours_total": "Catecholamine", "death_event": "Death",
     "wbc_10e9_l": "WBC", "ddimer_ug_ml": "D-dimer", "ast_u_l": "AST", "alt_u_l": "ALT",
     "ldh_u_l": "LDH", "ggtp_u_l": "GGTP", "creatinine_mg_dl": "Creatinine",
@@ -300,7 +299,7 @@ RRT_COLOR = "#7A2E39"
 BAR_COLOR = "#C9D1DB"
 
 
-def make_figure_2(a_df, b_df, patients, death_hr, out_base, colour_rule="ci90"):
+def make_figure_2(a_df, b_df, patients, death_hr, out_base, colour_rule="wy"):
     """patients: DataFrame with arm ("ITPP"/"Placebo"), end_day, died (bool),
     rrt_days (list of days with RRT), rrt_before_day1 (bool), rrt_start_day (float or NaN).
     death_hr: dict or None; colour_rule: "ci90" or "wy"."""
@@ -409,50 +408,9 @@ def make_figure_2(a_df, b_df, patients, death_hr, out_base, colour_rule="ci90"):
 # ============================================================
 # FIGURE 3 - correlations + Bayesian effects
 # ============================================================
-HEATMAP_A = ("PLACEBO", ["PAI-1", "CCL2_MCP1", "IL6_ELISA"],
-             ["apache_ii", "time_in_study_days", "ventilation_hours_total", "catecholamines_hours_total"])
-HEATMAP_B = ("ITPP", ["CD44", "CXCL8_Legendplex", "MMP2", "TGFB1"],
-             ["pao2_fio2", "time_in_study_days", "ventilation_hours_total", "fibrinogen_mg_dl"])
-
-
-def make_figure_3(corr, group_conj, inter_conj, inter_mcmc, out_base):
-    """a, b: Kendall heatmaps; c: Bayesian group effects; d: interaction screen;
-    e: interaction models refitted with MCMC."""
-    lookup = corr.set_index(["treatment", "biomarker", "outcome"])
-
-    def heatmap_panel(ax, arm, rows, cols):
-        data = pd.DataFrame(index=rows, columns=cols, dtype=float)
-        pvals = data.copy()
-        for r in rows:
-            for c in cols:
-                if (arm, r, c) in lookup.index:
-                    data.loc[r, c] = lookup.loc[(arm, r, c), "kendall_tau_b"]
-                    pvals.loc[r, c] = lookup.loc[(arm, r, c), "p_exact"]
-        sns.heatmap(data, ax=ax, cmap="RdBu_r", vmin=-1, vmax=1, center=0,
-                    linewidths=0.6, linecolor="white", cbar=False, annot=False,
-                    mask=data.isna(), xticklabels=False, yticklabels=False)
-        for i, r in enumerate(rows):
-            for j, c in enumerate(cols):
-                if pd.notna(data.loc[r, c]):
-                    tau, p = data.loc[r, c], pvals.loc[r, c]
-                    label = f"{tau:.2f}".replace("-", "−")
-                    if p < 0.05:
-                        label += f"\np={p:.4f}"
-                    ax.text(j + 0.5, i + 0.5, label, ha="center", va="center",
-                            fontsize=6.3, linespacing=1.15,
-                            color="white" if abs(tau) > 0.55 else BLACK,
-                            fontweight="bold" if p < 0.05 else "normal")
-        ax.set_xticks(np.arange(len(cols)) + 0.5)
-        ax.set_xticklabels([plot_label(c).replace("ICU days during the study", "ICU days\nduring the study")
-                            for c in cols], rotation=35, ha="right",
-                           rotation_mode="anchor", fontsize=7)
-        ax.set_yticks(np.arange(len(rows)) + 0.5)
-        ax.set_yticklabels([plot_label(r) for r in rows], rotation=0, fontsize=7)
-        ax.tick_params(length=0, pad=3)
-        ax.set_xlabel("")
-        ax.set_ylabel("")
-        for s in ax.spines.values():
-            s.set_visible(False)
+def make_figure_3(group_conj, inter_conj, inter_mcmc, out_base):
+    """a: Bayesian group effects; b: interaction screen; c: interaction models
+    refitted with MCMC."""
 
     def forest(ax, df, xlim):
         n = len(df)
@@ -488,29 +446,13 @@ def make_figure_3(corr, group_conj, inter_conj, inter_mcmc, out_base):
     h_c = len(c_df) * P_ + 0.2
     h_d = max(len(d_df), 1) * P_ + 0.2
     h_e = max(len(e_df), 1) * P_ + 0.2
-    y_h, CELL = 0.42, 0.40
-    y_cb = y_h + CELL * 4 + 0.58
-    y_1 = y_cb + 0.75
-    y_e = y_1 + h_c + 0.62          # e sits under c in the left column
+    y_1 = 0.42
+    y_e = y_1 + h_c + 0.62          # c sits under a in the left column
     y_l = max(y_e + h_e, y_1 + h_d) + 0.50
     W, H = FIG_W_IN, y_l + 0.22 + 0.08
     fig = plt.figure(figsize=(W, H))
-    xL, wL = 0.95, 2.25
     xR, wR = 4.80, 2.30
     xLf, wLf = 1.45, 1.75           # forest panels in the left column (room for interaction labels)
-
-    axHA = _ax_in(fig, xL, y_h, wL, CELL * len(HEATMAP_A[1]))
-    axHB = _ax_in(fig, xR, y_h, wR, CELL * len(HEATMAP_B[1]))
-    heatmap_panel(axHA, *HEATMAP_A)
-    heatmap_panel(axHB, *HEATMAP_B)
-
-    cax = _ax_in(fig, (W - 1.8) / 2, y_cb, 1.8, 0.09)
-    sm = plt.cm.ScalarMappable(cmap="RdBu_r", norm=plt.Normalize(-1, 1))
-    sm.set_array([])
-    cb = fig.colorbar(sm, cax=cax, orientation="horizontal", ticks=[-1, -0.5, 0, 0.5, 1])
-    cb.set_label("Kendall τ", fontsize=7, labelpad=2)
-    cb.outline.set_linewidth(0.5)
-    cb.ax.tick_params(labelsize=6.5, length=2, width=0.5, pad=2)
 
     forest(_ax_in(fig, xLf, y_1, wLf, h_c), c_df, (-3.1, 3.1))
     forest(_ax_in(fig, xR, y_1, wR, h_d), d_df, (-3.1, 3.1))
@@ -523,9 +465,8 @@ def make_figure_3(corr, group_conj, inter_conj, inter_mcmc, out_base):
         Line2D([0], [0], marker="o", color=NEG, lw=0, markersize=4, label="Negative effect"),
     ], loc="center", ncol=2, frameon=False, handletextpad=0.4, columnspacing=1.4, borderaxespad=0)
 
-    for letter, x, yt in [("a", 0.06, y_h), ("b", xR - 0.60, y_h),
-                          ("c", 0.06, y_1), ("d", xR - 1.40, y_1),
-                          ("e", 0.06, y_e)]:
+    for letter, x, yt in [("a", 0.06, y_1), ("b", xR - 1.40, y_1),
+                          ("c", 0.06, y_e)]:
         _panel_letter(fig, x, yt, letter)
 
     _save_figure(fig, out_base)

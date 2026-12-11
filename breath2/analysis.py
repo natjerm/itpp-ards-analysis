@@ -167,21 +167,24 @@ def baseline_table(base):
 
 # ---------------------------------------------------------------- correlations
 def correlation_screen(slopes_w, outcomes):
-    s = slopes_w.copy()
-    biomarkers = [c for c in s.columns if c not in C.CLINICAL_SLOPE_VARIABLES
+    """Kendall tau-b within each arm between each endpoint in
+    C.CORRELATION_ENDPOINTS (plus time to death) and the slopes of the other
+    biomarkers; exact P and Benjamini-Hochberg q across all pairs."""
+    s = slopes_w.merge(outcomes[["patient_id", "treatment", C.CORRELATION_TIME_TO_DEATH]],
+                       on=["patient_id", "treatment"])
+    biomarkers = [c for c in slopes_w.columns if c not in C.CLINICAL_SLOPE_VARIABLES
                   and c not in ("patient_id", "treatment")]
-    clin = [c for c in C.CLINICAL_SLOPE_VARIABLES if c in s.columns and c not in C.DEGENERATE_SLOPES]
-    m = s.merge(outcomes, on=["patient_id", "treatment"])
-    out_vars = clin + [c for c in C.PATIENT_OUTCOMES if c in m.columns]
-    out_vars = [c for c in out_vars if m[c].notna().sum() >= 4 and m[c].nunique() > 1]
+    endpoints = [c for c in C.CORRELATION_ENDPOINTS if c in s.columns] + [C.CORRELATION_TIME_TO_DEATH]
     rows = []
     for arm in C.ARMS:
-        d = m[m.treatment == arm]
-        for bv in biomarkers:
-            for ov in out_vars:
+        d = s[s.treatment == arm]
+        for ov in endpoints:
+            for bv in biomarkers:
+                if bv == ov:
+                    continue
                 tau, p, n = S.kendall_exact(d[bv], d[ov])
                 rows.append({"treatment": arm, "biomarker": bv, "outcome": ov,
-                             "outcome_type": "slope" if ov in clin else "patient-level",
+                             "outcome_type": "patient-level" if ov == C.CORRELATION_TIME_TO_DEATH else "slope",
                              "n": n, "kendall_tau_b": tau, "p_exact": p})
     r = pd.DataFrame(rows)
     r["q_bh"] = S.bh(r["p_exact"])
@@ -266,13 +269,52 @@ def safety(ae):
 
 
 # ---------------------------------------------------------------- events
+def secondary_descriptive(outcomes, cw):
+    """Median [IQR] per arm for the secondary duration endpoints, the exact
+    two-sided Mann-Whitney P for those in C.SECONDARY_TESTED, mechanical
+    ventilation accumulated before Day 0, and adrenaline use."""
+    def mr(x):
+        x = pd.to_numeric(x, errors="coerce").dropna()
+        if x.empty:
+            return "–"
+        q1, q3 = x.quantile([0.25, 0.75])
+        return f"{x.median():g} [{q1:g}–{q3:g}] (n={len(x)})"
+    itpp, plac = outcomes.treatment == "ITPP", outcomes.treatment == "PLACEBO"
+    rows = []
+    if "ventilation_hours" in cw.columns:
+        d0 = cw[cw.day == 0].set_index("patient_id")["ventilation_hours"]
+        rows.append({"Endpoint": "Mechanical ventilation before Day 0, h",
+                     "ITPP": mr(d0[d0.index.map(P.arm_of) == "ITPP"]),
+                     "Placebo": mr(d0[d0.index.map(P.arm_of) == "PLACEBO"]),
+                     "P (exact two-sided Mann–Whitney)": np.nan})
+    for lab, col in C.SECONDARY_DESCRIPTIVE:
+        if col in outcomes.columns:
+            a, b = outcomes.loc[itpp, col], outcomes.loc[plac, col]
+            rows.append({"Endpoint": lab, "ITPP": mr(a), "Placebo": mr(b),
+                         "P (exact two-sided Mann–Whitney)":
+                             S.mann_whitney_exact(a, b) if col in C.SECONDARY_TESTED else np.nan})
+    if "adrenaline" in cw.columns:
+        got = cw[cw["adrenaline"] == 1].groupby("treatment")
+        ids = got.patient_id.unique()
+        days = got.apply(lambda g: {p: sorted(g[g.patient_id == p].day.astype(int)) for p in g.patient_id.unique()})
+        def fmt(arm):
+            pids = list(ids.get(arm, []))
+            det = "; ".join(f"{p}: Day {', '.join(map(str, days[arm][p]))}" for p in pids) if pids else ""
+            return f"{len(pids)}/{P.arm_size(arm)}" + (f" ({det})" if det else "")
+        rows.append({"Endpoint": "Adrenaline added to norepinephrine",
+                     "ITPP": fmt("ITPP"), "Placebo": fmt("PLACEBO"),
+                     "P (exact two-sided Mann–Whitney)": np.nan})
+    return pd.DataFrame(rows)
+
+
 def events_summary(outcomes, rrt, cw):
     rows = []
     for arm, name in [("ITPP", "ITPP"), ("PLACEBO", "Placebo")]:
         o = outcomes[outcomes.treatment == arm]
         ev = o[o.death_event == 1]
         rows.append({"Endpoint": "Death", "Group": name, "Events": f"{len(ev)}/{len(o)}",
-                     "Median day among events": ev.death_day.median() if len(ev) else np.nan})
+                     "Median day among events": ev.death_day.median() if len(ev) else np.nan,
+                     "Days of death": ", ".join(f"{d:g}" for d in sorted(ev.death_day)) if len(ev) else ""})
     ecmo_any = cw[(cw.get("ecmo") == 1)] if "ecmo" in cw.columns else cw.iloc[0:0]
     for arm, name in [("ITPP", "ITPP"), ("PLACEBO", "Placebo")]:
         k = ecmo_any[ecmo_any.treatment == arm].patient_id.nunique()

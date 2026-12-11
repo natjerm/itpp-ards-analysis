@@ -37,8 +37,8 @@ def main():
     cw = P.clinical_wide(src)
     bw = P.biomarker_wide(src)
     slopes = A.all_slopes(cw, bw)                       # main analysis: biomarkers on ln(1+x)
-    slopes_raw = A.all_slopes(cw, bw, log_scale=False)  # sensitivity: original scale
-    outcomes = P.patient_outcomes(cw, P.adverse_events(src))
+    outcomes = P.patient_outcomes(cw, P.adverse_events(src), P.icu_length_of_stay(src))
+    P.death_records(P.adverse_events(src)).to_csv(D / "death_days.csv", index=False)
     rrt = P.rrt_status(src)
     base = P.baseline_data(src, bw)
     ae = P.adverse_events(src)
@@ -54,9 +54,6 @@ def main():
     res.to_csv(D / "endpoint_tests.csv", index=False)
     loo = A.leave_one_out(slopes, res)
     loo.to_csv(D / "leave_one_out.csv", index=False)
-    res_raw = A.endpoint_tests(slopes_raw, units=C.UNITS_RAW)
-    res_raw = res_raw[res_raw.endpoint.isin(C.UNITS_RAW)]
-    res_raw.to_csv(D / "endpoint_tests_original_scale.csv", index=False)
     slopes_d1 = A.all_slopes(cw, bw, windows=C.WINDOWS_FROM_D1)   # sensitivity: from Day 1
     res_d1 = A.endpoint_tests(slopes_d1, endpoints=C.FROM_D1_ENDPOINTS, windows=C.WINDOWS_FROM_D1)
     res_d1.to_csv(D / "endpoint_tests_from_D1.csv", index=False)
@@ -66,6 +63,7 @@ def main():
     s_tab, s_rel, s_cnt, s_ep = A.safety(ae)
     s_ep.to_csv(D / "safety_episodes.csv", index=False)
     tte, rrt_tab = A.events_summary(outcomes, rrt, cw)
+    A.secondary_descriptive(outcomes, cw).to_csv(D / "secondary_descriptive.csv", index=False)
 
     # ---------------- Bayesian analyses
     sb = slopes[C.BAYES_WINDOW]
@@ -121,42 +119,41 @@ def main():
                                                 "Initiated on Day 0, before the first infusion"]),
         "rrt_start_day": pts.rrt_start_day,
     })
-    # Main version: colour when the 90% CI excludes zero.
-    F.make_figure_2(a_df, b_df, pts, hr, FG / "Figure_2", colour_rule="ci90")
-    # Alternative version: colour when the Westfall-Young adjusted P < 0.05.
-    F.make_figure_2(a_df, b_df, pts, hr, FG / "Figure_2_alt_WY", colour_rule="wy")
-    F.make_figure_3(corr, g_conj[g_conj.cri_excludes_0], i_conj[i_conj.cri_excludes_0],
+    # Colour when the Westfall-Young adjusted P < 0.05.
+    F.make_figure_2(a_df, b_df, pts, hr, FG / "Figure_2", colour_rule="wy")
+    F.make_figure_3(g_conj[g_conj.cri_excludes_0], i_conj[i_conj.cri_excludes_0],
                     i_mcmc[i_mcmc.cri_excludes_0] if "cri_excludes_0" in i_mcmc else i_mcmc,
                     FG / "Figure_3")
 
     # ---------------- tables
+    # Publication tables: Table 1 and Supplementary Tables S1-S3, numbered as
+    # in the manuscript. Other results are in derived_data/ and the extra sheets.
     sheets = {
         "Table 1": table1,
         "Table S1 safety": s_tab,
         "S1 related events": s_rel,
         "S1 record counts": s_cnt,
-        "Table S2 clinical": T.endpoints_table(res, ["Primary", "Secondary"]),
-        "Table S3 inflammatory": T.endpoints_table(res, ["Secondary inflammatory", "Exploratory biomarker"]),
-        "Table S4 events": T.events_table(tte, hr),
-        "S4 RRT": rrt_tab,
-        "Table S5 Bayes group": T.bayes_group_table(g_conj),
-        "Table S6 interaction screen": T.interaction_table(i_conj),
-        "Table S7 interaction MCMC": T.interaction_table(i_mcmc, mcmc=True) if len(i_mcmc) else pd.DataFrame(),
-        "Table S8 correlations": T.correlation_table(corr),
-        "Table S9 original scale": T.endpoints_table(res_raw, ["Secondary inflammatory", "Exploratory biomarker"]),
-        "Table S10 leave-one-out": T.leave_one_out_table(loo),
+        "Table S2 interaction MCMC": T.interaction_table(i_mcmc, mcmc=True) if len(i_mcmc) else pd.DataFrame(),
+        "Table S3 treatment effects": T.endpoints_table(res, ["Primary", "Secondary", "Secondary inflammatory",
+                                                               "Exploratory biomarker"]),
+        "Results events": T.events_table(tte, hr),
+        "Results RRT": rrt_tab,
+        "Results Bayes group": T.bayes_group_table(g_conj),
+        "Results interaction screen": T.interaction_table(i_conj),
+        "Results correlations": T.correlation_table(corr),
     }
     with pd.ExcelWriter(out / "BREATH2_tables.xlsx", engine="openpyxl") as xw:
         for name, df in sheets.items():
             df.to_excel(xw, sheet_name=name[:31], index=False)
             df.to_csv(TB / (name.replace(" ", "_") + ".csv"), index=False, encoding="utf-8-sig")
 
-    versions = {"python": platform.python_version(), "numpy": np.__version__, "pandas": pd.__version__}
-    try:
-        import pymc, arviz
-        versions.update(pymc=pymc.__version__, arviz=arviz.__version__)
-    except ImportError:
-        pass
+    from importlib import metadata
+    versions = {"python": platform.python_version()}
+    for pkg in ("numpy", "pandas", "scipy", "matplotlib", "openpyxl", "pymc"):
+        try:
+            versions[pkg] = metadata.version(pkg)
+        except metadata.PackageNotFoundError:
+            versions[pkg] = "not installed"
     (out / "software_versions.txt").write_text("\n".join(f"{k} {v}" for k, v in versions.items()) + "\n")
     print(f"Done. Results in {out.resolve()}")
 

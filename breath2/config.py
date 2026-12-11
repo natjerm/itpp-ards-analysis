@@ -73,14 +73,16 @@ UNITS = {
     "ferritin_ng_ml": "ln(1+ng/mL)/day", "fibrinogen_mg_dl": "ln(1+mg/dL)/day",
     "CXCL8_Legendplex": "ln(1+pg/mL)/day",
 }
-# Units on the original scale (sensitivity analysis).
-UNITS_RAW = {"IL6_ELISA": "pg/mL/day", "crp_mg_dl": "mg/dL/day", "pct_ng_ml": "ng/mL/day",
-             "ferritin_ng_ml": "ng/mL/day", "fibrinogen_mg_dl": "mg/dL/day",
-             "CXCL8_Legendplex": "pg/mL/day"}
-
 # Patient-level outcomes added to the correlation screen.
-PATIENT_OUTCOMES = ["death_event", "time_in_study_days", "ventilation_hours_total",
-                    "catecholamines_hours_total", "PF20_alive_D4", "PF_alive_improved_D4"]
+# Exploratory correlation screen (Days 0-14, within each arm): each protocol
+# endpoint that can be expressed per participant, plus CXCL8, against the slopes
+# of the other biomarkers. Endpoints that cannot be analysed this way (RRT, VV
+# ECMO, ICU stay, adrenaline, variables received by every participant) are not
+# used. Time to death uses the last study day for the participant who survived.
+CORRELATION_ENDPOINTS = ["pao2_fio2", "crp_mg_dl", "pct_ng_ml", "ferritin_ng_ml",
+                         "fibrinogen_mg_dl", "IL6_ELISA", "CXCL8_Legendplex", "sofa",
+                         "apache_ii", "saps_ii", "noradrenaline_dose_mg"]
+CORRELATION_TIME_TO_DEATH = "time_in_study_days"
 
 # Bayesian settings.
 CONJ_PRIOR_SD = 2.5
@@ -92,3 +94,14 @@ SEED = 20261210
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUTPUT = ROOT / "output"
+
+
+# Secondary endpoints summarized as median [IQR] per arm.
+SECONDARY_DESCRIPTIVE = [
+    ("ICU length of stay (from ICU admission), days", "icu_days_total"),
+    ("Mechanical ventilation from Day 0 to the last recorded visit, h", "ventilation_hours_total"),
+    ("Catecholamine support from Day 0 to the last recorded visit, h", "catecholamines_hours_total"),
+]
+# Of these, compared between arms with the exact two-sided Mann-Whitney test
+# (the durations of organ support are truncated by death and are not tested).
+SECONDARY_TESTED = {"icu_days_total"}

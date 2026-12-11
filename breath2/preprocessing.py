@@ -94,20 +94,62 @@ def _codes(v):
     return [int(x) for x in re.findall(r"\d+", str(v))]
 
 
+_DAILY_VISIT = re.compile(r"^D(0|\+\d+)$")
+
+
+def _is_fatal(r):
+    return (pd.to_numeric(r.get("death"), errors="coerce") == 1) \
+        or (pd.to_numeric(r.get("sae_outcome"), errors="coerce") == 6) \
+        or (max(_codes(r.get("severity")), default=0) == 5)
+
+
+def day0_dates(ae):
+    """Calendar date of Day 0 (randomization) per participant: start date minus
+    study day of adverse-event records whose visit is a single study day (D0, D+k);
+    the most frequent value is taken."""
+    a = ae[ae["visit"].astype(str).str.strip().str.match(_DAILY_VISIT) & ae["day"].notna()].copy()
+    a["start"] = pd.to_datetime(a.get("start_date"), errors="coerce").dt.normalize()
+    a = a[a["start"].notna()]
+    a["d0"] = a["start"] - pd.to_timedelta(a["day"], unit="D")
+    return a.groupby("patient_id")["d0"].agg(lambda x: x.mode().sort_values().iloc[0])
+
+
+def death_records(ae):
+    """Day of death counted from Day 0: date of death (end date of the fatal adverse
+    event, else its start date) minus the Day 0 date. When no Day 0 date can be
+    derived, the study day of the visit of the fatal record is used (flagged)."""
+    d0 = day0_dates(ae)
+    rows = []
+    for pid, g in ae.groupby("patient_id"):
+        fatal = g[g.apply(_is_fatal, axis=1)]
+        if fatal.empty:
+            continue
+        end = pd.to_datetime(fatal.get("end_date"), errors="coerce")
+        start = pd.to_datetime(fatal.get("start_date"), errors="coerce")
+        date = end.fillna(start).dt.normalize().min()
+        if pid in d0.index and pd.notna(date):
+            day, source = float((date - d0[pid]).days), "date of death minus Day 0 date"
+        else:
+            day, source = float(fatal["day"].min()), "visit of the fatal adverse event (no Day 0 date)"
+        rows.append({"patient_id": pid, "treatment": arm_of(pid), "day0_date": d0.get(pid, pd.NaT),
+                     "death_date": date, "death_day": day, "source": source})
+    return pd.DataFrame(rows, columns=["patient_id", "treatment", "day0_date", "death_date",
+                                       "death_day", "source"])
+
+
 def death_day(ae):
-    """Study day of death from the adverse-event records (death field = 1,
-    SAE outcome = 6 or severity 5), taken from the visit of the record."""
-    out = {}
-    for _, r in ae.iterrows():
-        dead = (pd.to_numeric(r.get("death"), errors="coerce") == 1) \
-            or (pd.to_numeric(r.get("sae_outcome"), errors="coerce") == 6) \
-            or (max(_codes(r.get("severity")), default=0) == 5)
-        if dead and pd.notna(r["day"]):
-            out[r.patient_id] = min(out.get(r.patient_id, np.inf), float(r["day"]))
-    return out
+    r = death_records(ae)
+    return dict(zip(r.patient_id, r.death_day))
 
 
-def patient_outcomes(cw, ae):
+def icu_length_of_stay(src):
+    """Total ICU length of stay (days from ICU admission to discharge or death),
+    recorded in the CRF end-of-study section (parameter icu_days_total)."""
+    r = src[(src.record_type == "clinical") & (src.parameter == "icu_days_total")]
+    return r.groupby("patient_id")["value"].first()
+
+
+def patient_outcomes(cw, ae, icu=None):
     dd = death_day(ae)
     rows = []
     for pid in participants():
@@ -135,10 +177,11 @@ def patient_outcomes(cw, ae):
         rows.append({
             "patient_id": pid, "treatment": arm_of(pid),
             "death_event": int(np.isfinite(dday)), "death_day": dday,
-            "time_in_study_days": last,
+            "time_in_study_days": dday if np.isfinite(dday) else last,
             "ventilation_hours_total": hours("ventilation_hours"),
             "catecholamines_hours_total": hours("catecholamines_hours"),
             "PF20_alive_D4": pf20, "PF_alive_improved_D4": pf_imp,
+            "icu_days_total": icu.get(pid, np.nan) if icu is not None else np.nan,
         })
     return pd.DataFrame(rows)
 

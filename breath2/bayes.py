@@ -91,17 +91,81 @@ def _summ(draws):
 
 def _sample(model, seed):
     import pymc as pm
+    kw = dict(draws=C.MCMC_DRAWS, tune=C.MCMC_TUNE, chains=C.MCMC_CHAINS,
+              target_accept=C.MCMC_TARGET_ACCEPT, random_seed=seed, progressbar=False)
     with model:
-        return pm.sample(draws=C.MCMC_DRAWS, tune=C.MCMC_TUNE, chains=C.MCMC_CHAINS,
-                         target_accept=C.MCMC_TARGET_ACCEPT, random_seed=seed,
-                         progressbar=False, return_inferencedata=True)
+        try:
+            return pm.sample(return_inferencedata=True, **kw)
+        except TypeError:          # PyMC versions without this argument
+            return pm.sample(**kw)
+
+
+def _group(idata, name):
+    """posterior / sample_stats group for both InferenceData (ArviZ < 1) and DataTree (ArviZ >= 1)."""
+    try:
+        return getattr(idata, name)
+    except AttributeError:
+        return idata[name]
+
+
+def _draws(idata, var):
+    """Posterior draws of a scalar parameter as an array (chains x draws)."""
+    return np.asarray(_group(idata, "posterior")[var].values, dtype=float).reshape(C.MCMC_CHAINS, -1)
+
+
+def _rank_normal(x):
+    from scipy.stats import norm, rankdata
+    r = rankdata(x.ravel(), method="average").reshape(x.shape)
+    return norm.ppf((r - 0.375) / (x.size + 0.25))
+
+
+def _split(x):
+    n = x.shape[1] // 2
+    return np.vstack([x[:, :n], x[:, -n:]])
+
+
+def _rhat_basic(x):
+    m, n = x.shape
+    w = x.var(axis=1, ddof=1).mean()
+    b = n * x.mean(axis=1).var(ddof=1)
+    return np.sqrt(((n - 1) / n * w + b / n) / w)
+
+
+def _ess_basic(x):
+    """Effective sample size with Geyer's initial monotone sequence (Stan / ArviZ method)."""
+    m, n = x.shape
+    xc = x - x.mean(axis=1, keepdims=True)
+    acov = np.array([np.correlate(c, c, "full")[n - 1:] / n for c in xc])
+    chain_var = acov[:, 0] * n / (n - 1)
+    w = chain_var.mean()
+    var_plus = w * (n - 1) / n + (x.mean(axis=1).var(ddof=1) if m > 1 else 0)
+    rho = 1 - (w - acov.mean(axis=0)) / var_plus
+    rho[0] = 1
+    t, s = 0, 0.0
+    prev = np.inf
+    while t + 1 < n:
+        pair = rho[t] + rho[t + 1]
+        if pair < 0:
+            break
+        pair = min(pair, prev)
+        s += pair
+        prev = pair
+        t += 2
+    tau = -1 + 2 * s
+    return m * n / max(tau, 1 / np.log10(m * n))
 
 
 def _diag(idata, var):
-    import arviz as az
-    sm = az.summary(idata, var_names=[var], round_to=None)
-    return {"rhat": float(sm["r_hat"].iloc[0]), "ess_bulk": float(sm["ess_bulk"].iloc[0]),
-            "divergences": int(idata.sample_stats["diverging"].sum().values)}
+    """Rank-normalized split R-hat and bulk ESS (Vehtari et al. 2021), computed
+    directly from the draws so that the result does not depend on the ArviZ version."""
+    x = _draws(idata, var)
+    z = _rank_normal(_split(x))
+    xf = np.abs(x - np.median(x))
+    zf = _rank_normal(_split(xf))
+    rhat = max(_rhat_basic(z), _rhat_basic(zf))
+    ess_bulk = _ess_basic(z)
+    div = np.asarray(_group(idata, "sample_stats")["diverging"].values)
+    return {"rhat": float(rhat), "ess_bulk": float(ess_bulk), "divergences": int(div.sum())}
 
 
 def interaction_mcmc(s, pairs):
@@ -117,7 +181,7 @@ def interaction_mcmc(s, pairs):
             sigma = pm.HalfNormal("sigma", 1)
             pm.Normal("y", b0 + bx * x + bg * g + bi * x * g, sigma, observed=y)
         idata = _sample(m, C.SEED + 200 + i)
-        post = idata.posterior
+        post = _group(idata, "posterior")
         bxd = post["beta_x"].values.ravel()
         bid = post["beta_interaction"].values.ravel()
         r = {"biomarker": bv, "outcome": ov, "n": len(y)}
@@ -162,7 +226,7 @@ def death_hr_mcmc(outcomes):
         log_hr = pm.Normal("log_hr", 0, C.SURV_LOGHR_PRIOR_SD)
         pm.Potential("loglik", weibull_ph_loglik(pt, log_lambda, log_k, log_hr, t, ev, itpp))
     idata = _sample(m, C.SEED + 300)
-    d = np.exp(idata.posterior["log_hr"].values.ravel())
+    d = np.exp(_draws(idata, "log_hr").ravel())
     lo, hi = np.percentile(d, [2.5, 97.5])
     return {"endpoint": "Death", "hr_median": float(np.median(d)), "cri_low": float(lo),
             "cri_high": float(hi), "pr_hr_below_1": float(np.mean(d < 1)),

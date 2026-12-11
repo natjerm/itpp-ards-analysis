@@ -76,16 +76,3 @@ def events_table(tte, hr):
         t.loc[m, "Bayesian HR [95% CrI]"] = f"{hr['hr_median']:.2f} [{hr['cri_low']:.2f} to {hr['cri_high']:.2f}]"
         t.loc[m, "Pr(HR<1)"] = f"{hr['pr_hr_below_1']:.3f}"
     return t
-
-
-def leave_one_out_table(loo):
-    return pd.DataFrame({
-        "Endpoint": loo["label"], "Window": loo["window"].str.replace("-", "–"),
-        "Test": loo["test"],
-        "Participant removed": loo["removed"] + " (" + loo["removed_arm"].str.title().str.replace("Itpp", "ITPP") + ")",
-        "n (ITPP/placebo)": loo["n_ITPP"].astype(str) + "/" + loo["n_placebo"].astype(str),
-        "Unit": loo["unit"],
-        "Difference": loo["difference"].map(lambda v: f"{v:.3g}"),
-        "Hedges’ g [90% CI]": [_ci(*x) for x in zip(loo["g"], loo["g_ci90_low"], loo["g_ci90_high"])],
-        "Exact P": loo["p_exact"].map(_p),
-    }).reset_index(drop=True)

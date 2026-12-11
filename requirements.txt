@@ -1,8 +1,8 @@
-numpy>=1.26
-pandas>=2.1
-scipy>=1.11
-matplotlib>=3.8
-seaborn>=0.13
+# Install or upgrade to the newest stable releases:  pip install --upgrade -r requirements.txt
+# Minimum versions are those with which the pipeline was last run and checked.
+numpy>=2.5
+pandas>=3.1
+scipy>=1.18
+matplotlib>=3.11
 openpyxl>=3.1
-pymc>=5.10
-arviz>=0.17
+pymc>=6.4
