@@ -1,0 +1,54 @@
+# ---------------------------------------------------------------
+# Analysis outputs (figures, tables, derived data) - never commit
+# ---------------------------------------------------------------
+output/
+outputs/
+code/output/
+**/output/
+*.xlsx
+*.png
+*.pdf
+*.svg
+software_versions.txt
+
+# ---------------------------------------------------------------
+# Participant-level data - do not commit unless publication of the
+# data has been approved (sponsor / ethics / data-sharing agreement)
+# ---------------------------------------------------------------
+data/
+*.csv
+
+# ---------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Virtual environments
+.venv/
+venv/
+env/
+.conda/
+
+# PyMC / PyTensor compilation cache
+.pytensor/
+.aesara/
+
+# ---------------------------------------------------------------
+# Editors and operating systems
+# ---------------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------------------------------------------------------------
+# Secrets and local settings
+# ---------------------------------------------------------------
+.env
+*.env
