@@ -6,8 +6,8 @@ randomized trial of myo-inositol trispyrophosphate (ITPP).
 ## Run
 
     pip install -r requirements.txt
-    python run_all.py --input data.csv \
-                      --consort screening_counts.csv --output output
+    python run_all.py --input ../data/BREATH2_source_data.csv \
+                      --consort ../data/BREATH2_screening_counts.csv --output output
 
 `--skip-mcmc` runs everything except the PyMC models (for a quick check).
 
@@ -41,6 +41,11 @@ The data are not part of the code.
 - Sensitivity to single participants: for every reported endpoint, the exact
   test (same sidedness) and Hedges' g with each participant removed in turn,
   in both windows (Table S10).
+- Sensitivity to the start of the trajectory: Day 1 samples and blood gases
+  were taken before the first infusion, so all reported endpoints are
+  re-analysed with windows starting at Day 1
+  (Days 1–4 and 1–14), same tests and adjustment
+  (`derived_data/endpoint_tests_from_D1.csv`).
 - Baseline: median [interquartile range]; standardized mean difference
   (ITPP − placebo; pooled SD √((s₁² + s₂²)/2), for proportions
   √((p₁(1−p₁) + p₂(1−p₂))/2)); exact permutation Mann–Whitney test (mid-ranks)

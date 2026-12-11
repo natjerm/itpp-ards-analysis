@@ -4,6 +4,10 @@ from pathlib import Path
 ARMS = ["ITPP", "PLACEBO"]
 
 WINDOWS = {"D0-D4": (0, 4), "D0-D14": (0, 14)}
+# Sensitivity analysis: trajectories starting at Day 1. Day 1 samples and blood
+# gases were taken before the first infusion, so Days 0 and 1 are both
+# pre-treatment observations.
+WINDOWS_FROM_D1 = {"D1-D4": (1, 4), "D1-D14": (1, 14)}
 CORRELATION_WINDOW = "D0-D14"
 BAYES_WINDOW = "D0-D14"
 
@@ -57,6 +61,8 @@ REPORTED_ENDPOINTS = [
     ("fibrinogen_mg_dl", "Fibrinogen", "Secondary inflammatory", ["D0-D4", "D0-D14"]),
     ("CXCL8_Legendplex", "CXCL8", "Exploratory biomarker", ["D0-D4", "D0-D14"]),
 ]
+# All reported endpoints re-analysed from Day 1 (sensitivity analysis).
+FROM_D1_ENDPOINTS = None   # None = every endpoint in REPORTED_ENDPOINTS
 BIOMARKER_ENDPOINTS = {"IL6_ELISA", "CXCL8_Legendplex"}
 TWO_SIDED_ENDPOINTS = {"CXCL8_Legendplex"}
 

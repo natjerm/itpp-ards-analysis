@@ -9,7 +9,7 @@ from . import stats_exact as S
 
 
 # ---------------------------------------------------------------- slopes
-def all_slopes(cw, bw, log_scale=True):
+def all_slopes(cw, bw, log_scale=True, windows=None):
     """Participant-level slopes for both windows.
     Returns {window: DataFrame}. With log_scale=True (main analysis) biomarker
     concentrations (multiplex/ELISA analytes and C.LOG_CLINICAL) are on the
@@ -24,19 +24,25 @@ def all_slopes(cw, bw, log_scale=True):
         bio = [c for c in bw.columns if c.startswith("ln_")]
     else:
         bio = [c for c in bw.columns if c not in ("patient_id", "treatment", "day") and not c.startswith("ln_")]
+    windows = C.WINDOWS if windows is None else windows
     out = {}
-    for w in C.WINDOWS:
-        s1 = P.patient_slopes(cw, clin, w)
-        s2 = P.patient_slopes(bw, bio, w).rename(columns=lambda c: c[3:] if c.startswith("ln_") else c)
+    for w in windows:
+        s1 = P.patient_slopes(cw, clin, w, windows)
+        s2 = P.patient_slopes(bw, bio, w, windows).rename(columns=lambda c: c[3:] if c.startswith("ln_") else c)
         out[w] = s1.merge(s2, on=["patient_id", "treatment"])
     return out
 
 
 # ---------------------------------------------------------------- endpoints
-def endpoint_tests(slopes, units=None):
+def endpoint_tests(slopes, units=None, endpoints=None, windows=None):
+    """Exact tests for the reported endpoints. `endpoints` restricts the set
+    (keys), `windows` replaces the two windows (e.g. C.WINDOWS_FROM_D1)."""
     units = C.UNITS if units is None else units
     rows = []
-    for key, label, cls, windows in C.REPORTED_ENDPOINTS:
+    spec = [e for e in C.REPORTED_ENDPOINTS if endpoints is None or e[0] in endpoints]
+    if windows is not None:
+        spec = [(k, l, c, list(windows)) for k, l, c, _ in spec]
+    for key, label, cls, windows in spec:
         two = key in C.TWO_SIDED_ENDPOINTS
         direction = C.FAVOURABLE_DIRECTION.get(key, 1)
         series = {w: slopes[w].set_index("patient_id")[key] for w in windows}

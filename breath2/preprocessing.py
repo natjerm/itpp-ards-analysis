@@ -66,8 +66,8 @@ def _slope(days, values):
     return float(np.polyfit(x, y, 1)[0])
 
 
-def patient_slopes(wide, variables, window):
-    lo, hi = C.WINDOWS[window]
+def patient_slopes(wide, variables, window, windows=None):
+    lo, hi = (C.WINDOWS if windows is None else windows)[window]
     d = wide[(wide.day >= lo) & (wide.day <= hi)]
     rows = []
     for pid in participants():

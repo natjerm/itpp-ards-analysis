@@ -57,6 +57,9 @@ def main():
     res_raw = A.endpoint_tests(slopes_raw, units=C.UNITS_RAW)
     res_raw = res_raw[res_raw.endpoint.isin(C.UNITS_RAW)]
     res_raw.to_csv(D / "endpoint_tests_original_scale.csv", index=False)
+    slopes_d1 = A.all_slopes(cw, bw, windows=C.WINDOWS_FROM_D1)   # sensitivity: from Day 1
+    res_d1 = A.endpoint_tests(slopes_d1, endpoints=C.FROM_D1_ENDPOINTS, windows=C.WINDOWS_FROM_D1)
+    res_d1.to_csv(D / "endpoint_tests_from_D1.csv", index=False)
     table1 = A.baseline_table(base)
     corr = A.correlation_screen(slopes[C.CORRELATION_WINDOW], outcomes)
     corr.to_csv(D / "correlation_screen_D0-D14.csv", index=False)
