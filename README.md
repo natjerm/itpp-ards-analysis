@@ -51,6 +51,10 @@ The data are not part of the code.
   (ITPP − placebo; pooled SD √((s₁² + s₂²)/2), for proportions
   √((p₁(1−p₁) + p₂(1−p₂))/2)); exact permutation Mann–Whitney test (mid-ranks)
   and Fisher's exact test.
+- ICU length of stay and durations of ventilation and catecholamine support:
+  median [IQR] without a test (ICU stay began before randomization and ended in
+  death in nine of ten participants; organ-support durations are truncated by
+  death) (`derived_data/secondary_descriptive.csv`).
 - Correlations (exploratory, Days 0–14): Kendall's τb within each arm between
   each protocol endpoint that can be expressed per participant (PaO₂/FiO₂, CRP,
   procalcitonin, ferritin, fibrinogen, IL-6, SOFA, APACHE II, SAPS II,

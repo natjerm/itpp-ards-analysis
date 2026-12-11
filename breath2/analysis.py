@@ -270,9 +270,11 @@ def safety(ae):
 
 # ---------------------------------------------------------------- events
 def secondary_descriptive(outcomes, cw):
-    """Median [IQR] per arm for the secondary duration endpoints, the exact
-    two-sided Mann-Whitney P for those in C.SECONDARY_TESTED, mechanical
-    ventilation accumulated before Day 0, and adrenaline use."""
+    """Median [IQR] per arm for the secondary duration endpoints; for those in
+    C.SECONDARY_TESTED, the exact two-sided randomization test of the mean
+    difference (as in the main analysis, on participant-level values) with
+    Hedges' g and its 90% CI; mechanical ventilation accumulated before Day 0;
+    adrenaline use."""
     def mr(x):
         x = pd.to_numeric(x, errors="coerce").dropna()
         if x.empty:
@@ -286,13 +288,19 @@ def secondary_descriptive(outcomes, cw):
         rows.append({"Endpoint": "Mechanical ventilation before Day 0, h",
                      "ITPP": mr(d0[d0.index.map(P.arm_of) == "ITPP"]),
                      "Placebo": mr(d0[d0.index.map(P.arm_of) == "PLACEBO"]),
-                     "P (exact two-sided Mann–Whitney)": np.nan})
+                     "Hedges’ g [90% CI]": "", "Exact two-sided P": np.nan})
     for lab, col in C.SECONDARY_DESCRIPTIVE:
         if col in outcomes.columns:
             a, b = outcomes.loc[itpp, col], outcomes.loc[plac, col]
+            g_txt, p_val = "", np.nan
+            if col in C.SECONDARY_TESTED and a.notna().sum() >= 2 and b.notna().sum() >= 2:
+                v = pd.to_numeric(outcomes[col], errors="coerce")
+                obs, dist, _, _ = S.permutation_distribution(v, outcomes.treatment)
+                p_val = S.exact_p(obs, dist, "two-sided")
+                g = S.hedges_g(a.dropna(), b.dropna(), 1)
+                g_txt = f"{g['g']:.2f} [{g['g_ci90_low']:.2f} to {g['g_ci90_high']:.2f}]"
             rows.append({"Endpoint": lab, "ITPP": mr(a), "Placebo": mr(b),
-                         "P (exact two-sided Mann–Whitney)":
-                             S.mann_whitney_exact(a, b) if col in C.SECONDARY_TESTED else np.nan})
+                         "Hedges’ g [90% CI]": g_txt, "Exact two-sided P": p_val})
     if "adrenaline" in cw.columns:
         got = cw[cw["adrenaline"] == 1].groupby("treatment")
         ids = got.patient_id.unique()
@@ -303,7 +311,7 @@ def secondary_descriptive(outcomes, cw):
             return f"{len(pids)}/{P.arm_size(arm)}" + (f" ({det})" if det else "")
         rows.append({"Endpoint": "Adrenaline added to norepinephrine",
                      "ITPP": fmt("ITPP"), "Placebo": fmt("PLACEBO"),
-                     "P (exact two-sided Mann–Whitney)": np.nan})
+                     "Hedges’ g [90% CI]": "", "Exact two-sided P": np.nan})
     return pd.DataFrame(rows)
 
 

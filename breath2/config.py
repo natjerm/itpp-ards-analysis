@@ -102,6 +102,7 @@ SECONDARY_DESCRIPTIVE = [
     ("Mechanical ventilation from Day 0 to the last recorded visit, h", "ventilation_hours_total"),
     ("Catecholamine support from Day 0 to the last recorded visit, h", "catecholamines_hours_total"),
 ]
-# Of these, compared between arms with the exact two-sided Mann-Whitney test
-# (the durations of organ support are truncated by death and are not tested).
-SECONDARY_TESTED = {"icu_days_total"}
+# None of these is compared inferentially: ICU stay began before randomization
+# and ended in death in nine of ten participants, and the durations of organ
+# support are truncated by death. Add a column name here to test it.
+SECONDARY_TESTED = set()
