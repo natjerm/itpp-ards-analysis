@@ -73,9 +73,6 @@ The data are not part of the code.
 ## Output
 
 - `output/figures/Figure_1–3` (PNG 600 dpi, PDF; Figure 1 also SVG).
-  Figure 2 is produced in two versions: `Figure_2` (colour when the 90% CI
-  excludes zero) and `Figure_2_alt_WY` (colour when the Westfall–Young
-  adjusted P < 0.05).
 - `output/BREATH2_tables.xlsx` and `output/tables/*.csv`
 - `output/derived_data/*.csv` (patient-level and full analysis results)
 - `output/software_versions.txt`
